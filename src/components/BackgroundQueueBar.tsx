@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Layers,
   Loader2,
+  RotateCw,
   X,
 } from 'lucide-react';
 import {
@@ -22,6 +23,8 @@ interface BackgroundQueueBarProps {
   jobs: BackgroundJob[];
   activeItemId: string;
   onOpenItem: (itemId: string) => void;
+  onRetryJob: (itemId: string) => void;
+  onRetryAllFailed: () => void;
   onDismissJob: (itemId: string) => void;
   onClearFinished: () => void;
 }
@@ -30,6 +33,8 @@ export function BackgroundQueueBar({
   jobs,
   activeItemId,
   onOpenItem,
+  onRetryJob,
+  onRetryAllFailed,
   onDismissJob,
   onClearFinished,
 }: BackgroundQueueBarProps) {
@@ -73,7 +78,17 @@ export function BackgroundQueueBar({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {failedCount > 0 && (
+            <button
+              type="button"
+              onClick={onRetryAllFailed}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#14532D] px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-[#0F3F22] whitespace-nowrap"
+            >
+              <RotateCw className="h-4 w-4" aria-hidden="true" />
+              Retry failed ({failedCount})
+            </button>
+          )}
           {finishedCount > 0 && (
             <button
               type="button"
@@ -163,12 +178,25 @@ export function BackgroundQueueBar({
                       <span className="truncate">{stageLabel}</span>
                     </p>
                     {job.stage === 'failed' && job.message && (
-                      <p className="mt-0.5 truncate text-xs text-[#991B1B]">{job.message}</p>
+                      <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-[#991B1B]">
+                        {job.message}
+                      </p>
                     )}
                   </div>
                 </button>
 
                 <div className="flex shrink-0 items-center gap-1">
+                  {job.stage === 'failed' && (
+                    <button
+                      type="button"
+                      onClick={() => onRetryJob(job.itemId)}
+                      aria-label={`Retry ${job.label}`}
+                      title="Retry"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#14532D] bg-white text-[#14532D] hover:bg-[#F0FDF4]"
+                    >
+                      <RotateCw className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
                   {job.stage === 'live' && job.listingUrl && (
                     <a
                       href={job.listingUrl}

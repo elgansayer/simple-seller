@@ -319,6 +319,96 @@ test('chooseEbayConditionIdForCategory picks valid Book, Electronics, and Disabl
   );
 });
 
+test('server jobRunner detects transient network/API errors and merges proposal fields cleanly', async () => {
+  const { isTransientServerError, mergeProposalIntoItem } = await import('./jobRunner.ts');
+
+  assert.equal(isTransientServerError(new Error('fetch failed')), true);
+  assert.equal(isTransientServerError({ status: 503 }), true);
+  assert.equal(isTransientServerError(new Error('Invalid category ID')), false);
+
+  const merged = mergeProposalIntoItem(
+    {
+      id: 'item_srv_1',
+      ownerId: 'u1',
+      status: 'draft',
+      title: '',
+      description: '',
+      condition: 'unset',
+      knownDefects: '',
+      priceGbp: 0,
+      priceConfirmed: false,
+      conditionConfirmed: false,
+      category: '',
+      ebayCategoryId: '11700',
+      quantity: 1,
+      sellerNotes: '',
+      itemOnlyInstructions: '',
+      instructionVersionUsed: 1,
+      postageType: 'both',
+      postageCostGbp: 3.49,
+      postageService: 'Royal Mail Tracked 48',
+      locationTown: '',
+      postcodeArea: '',
+      returnsAccepted: true,
+      smokeFreeHome: 'unset',
+      petFreeHome: 'unset',
+      photos: [],
+      observedFacts: [],
+      uncertainSuggestions: [],
+      missingQuestions: [],
+      selectedMarketplaces: ['ebay'],
+      reviewedRevisionId: '',
+      materialRevisionHash: '',
+      reviewedHash: '',
+      soldAt: '',
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      proposedTitle: 'IELLO King of Tokyo Board Game Complete',
+      proposedDescription: 'Complete box in great condition.',
+      suggestedCategory: 'Toys & Games > Board Games',
+      suggestedEbayCategoryId: '180349',
+      observedFacts: ['Complete box'],
+      uncertainSuggestions: [],
+      missingQuestions: [],
+      detectedLabelText: ['IELLO'],
+      suggestedDefectsNote: 'Light corner wear',
+      suggestedCondition: 'very_good',
+      suggestedPostageType: 'both',
+      suggestedPostageCostGbp: 4.29,
+      suggestedPostageService: 'Royal Mail Tracked 48',
+      vintedSummary: 'King of Tokyo board game',
+      pricingGuidance: {
+        buyItNowQuickSale: '18 UKP',
+        buyItNowMarketAverage: '22 UKP',
+        buyItNowTopEnd: '26 UKP',
+        suggestedQuickSaleGbp: 18,
+        suggestedMarketAverageGbp: 22,
+        suggestedTopEndGbp: 26,
+        ebayAuctionStart: '10 UKP',
+        ebayAuctionExpected: '20 UKP',
+        vintedPrice: '18 UKP',
+        facebookMarketplacePrice: '18 UKP',
+        gumtreePrice: '18 UKP',
+        marketSummary: 'Average £22',
+        sources: [],
+      },
+      modelUsed: 'gemini',
+      generatedAt: '2026-12-20T07:00:00.000Z',
+    },
+    2,
+  );
+
+  assert.equal(merged.title, 'IELLO King of Tokyo Board Game Complete');
+  assert.equal(merged.condition, 'very_good');
+  assert.equal(merged.conditionConfirmed, true);
+  assert.equal(merged.priceGbp, 22);
+  assert.equal(merged.priceConfirmed, true);
+  assert.equal(merged.postageCostGbp, 4.29);
+});
+
+
 
 
 

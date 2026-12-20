@@ -52,6 +52,7 @@ import {
 import { getAuthHeader } from '../lib/firebase';
 import { loadGeneratedPack, saveGeneratedPack } from '../lib/generatedPackCache';
 import { processSellerPhotoFile, urlToBase64Jpeg } from '../lib/imageProcessor';
+import { resilientFetch } from '../lib/resilientFetch';
 import { PhotoSourcePreference, UserPreferences } from '../lib/userPreferences';
 import { AssistedHandoffPanel } from './AssistedHandoffPanel';
 import { ListingInstructionsEditor } from './ListingInstructionsEditor';
@@ -311,7 +312,7 @@ export function SellItemFlow({
         }
       }
 
-      const resp = await fetch('/api/listings/generate', {
+      const resp = await resilientFetch('/api/listings/generate', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -409,7 +410,7 @@ export function SellItemFlow({
         const processed = await processSellerPhotoFile(file);
 
         const headers = await getAuthHeader();
-        const resp = await fetch('/api/photos', {
+        const resp = await resilientFetch('/api/photos', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

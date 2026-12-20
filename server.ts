@@ -43,7 +43,14 @@ import {
   resolveDeletionEndpointUrl,
   verifyEbayNotificationSignature,
 } from './server/ebayAccountDeletion.ts';
-import type { MarketplaceId, SellerItem } from './src/domain/types.ts';
+import {
+  clearFinishedServerItemJobs,
+  dismissServerItemJob,
+  enqueueServerItemJob,
+  listServerItemJobs,
+  retryServerItemJob,
+} from './server/jobRunner.ts';
+import type { MarketplaceId, SellerItem, SellerSettings } from './src/domain/types.ts';
 
 interface AuthedRequest extends Request {
   verifiedUser?: VerifiedUser;
@@ -434,7 +441,7 @@ app.post('/api/listings/generate', requireAuth, async (req: AuthedRequest, res) 
     existingKnownDefects?: string;
   };
 
-  const quota = checkAndIncrementDailyGenerationLimit(uid, 40);
+  const quota = checkAndIncrementDailyGenerationLimit(uid, 200);
   if (!quota.allowed) {
     res.status(429).json({
       error: 'You have reached today’s drafting limit. Please try again tomorrow.',
@@ -516,6 +523,78 @@ app.post('/api/listings/generate', requireAuth, async (req: AuthedRequest, res) 
     console.error('Gemini listing draft error:', msg);
     res.status(500).json({ error: 'Could not draft the listing right now. Please try again in a moment.' });
   }
+});
+
+// 4b. Resilient Server-Side Background Job Queue (survives mobile camera switches, background tabs, and brief drops)
+app.post('/api/jobs/enqueue', requireAuth, (req: AuthedRequest, res) => {
+  const uid = req.verifiedUser!.uid;
+  const {
+    item,
+    autoPublish,
+    listingInstructions,
+    instructionVersion,
+    sellerDefaults,
+    clarifyingAnswers,
+    inlinePhotos,
+  } = req.body as {
+    item?: SellerItem;
+    autoPublish?: boolean;
+    listingInstructions?: string;
+    instructionVersion?: number;
+    sellerDefaults?: Partial<SellerSettings>;
+    clarifyingAnswers?: string;
+    inlinePhotos?: Array<{ mimeType: string; base64Data: string }>;
+  };
+
+  if (!item || !item.id || !Array.isArray(item.photos) || item.photos.length === 0) {
+    res.status(400).json({ error: 'Please add at least one photograph before starting.' });
+    return;
+  }
+  if (item.ownerId && item.ownerId !== uid) {
+    res.status(403).json({ error: 'You can only queue your own items.' });
+    return;
+  }
+
+  const job = enqueueServerItemJob(uid, {
+    item: { ...item, ownerId: uid },
+    autoPublish: Boolean(autoPublish),
+    listingInstructions: typeof listingInstructions === 'string' ? listingInstructions : '',
+    instructionVersion: typeof instructionVersion === 'number' ? instructionVersion : 1,
+    sellerDefaults,
+    clarifyingAnswers: typeof clarifyingAnswers === 'string' ? clarifyingAnswers : '',
+    inlinePhotos: Array.isArray(inlinePhotos) ? inlinePhotos.slice(0, 6) : undefined,
+  });
+
+  res.status(202).json({ job });
+});
+
+app.get('/api/jobs', requireAuth, (req: AuthedRequest, res) => {
+  const uid = req.verifiedUser!.uid;
+  res.json({ jobs: listServerItemJobs(uid) });
+});
+
+app.post('/api/jobs/clear-finished', requireAuth, (req: AuthedRequest, res) => {
+  const uid = req.verifiedUser!.uid;
+  const removed = clearFinishedServerItemJobs(uid);
+  res.json({ removed, jobs: listServerItemJobs(uid) });
+});
+
+app.post('/api/jobs/:itemId/retry', requireAuth, (req: AuthedRequest, res) => {
+  const uid = req.verifiedUser!.uid;
+  const itemId = String(req.params['itemId'] || '').trim();
+  const job = retryServerItemJob(uid, itemId);
+  if (!job) {
+    res.status(404).json({ error: 'Job not found on server.' });
+    return;
+  }
+  res.status(202).json({ job });
+});
+
+app.delete('/api/jobs/:itemId', requireAuth, (req: AuthedRequest, res) => {
+  const uid = req.verifiedUser!.uid;
+  const itemId = String(req.params['itemId'] || '').trim();
+  dismissServerItemJob(uid, itemId);
+  res.json({ ok: true });
 });
 
 // 5. Durable Idempotent Publication Route
@@ -800,8 +879,54 @@ async function startServer() {
   if (process.env['NODE_ENV'] !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
+    });
+    // HMR is disabled in this environment; serve a WebSocket-free /@vite/client shim so browsers
+    // never log unhandled createWebSocketModuleRunnerTransport connection errors while CSS & JS work normally.
+    app.get('/@vite/client', (_req, res) => {
+      res.type('application/javascript').send(`
+const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    document.head.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+export function injectQuery(url, queryToInject) {
+  if (!url.startsWith('.') && !url.startsWith('/')) return url;
+  const [pathname, search] = url.split('?');
+  return pathname + '?' + queryToInject + (search ? '&' + search : '');
+}
+export function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+  };
+}
+export class ErrorOverlay extends HTMLElement {}
+`);
     });
     app.use(vite.middlewares);
   } else {

@@ -439,5 +439,23 @@ test('userPreferences normalizes stored values safely and resolves effective the
   assert.equal(resolveEffectiveTheme('system', false), 'light');
 });
 
+test('resilientFetch identifies mobile Firefox/Chrome NetworkError and retryable gateway statuses', async () => {
+  const { isRetryableNetworkError, isRetryableHttpStatus } = await import('../lib/resilientFetch');
+
+  assert.equal(
+    isRetryableNetworkError(new TypeError('NetworkError when attempting to fetch resource.')),
+    true,
+  );
+  assert.equal(isRetryableNetworkError(new TypeError('Failed to fetch')), true);
+  assert.equal(isRetryableNetworkError(new Error('Validation error')), false);
+
+  assert.equal(isRetryableHttpStatus(502), true);
+  assert.equal(isRetryableHttpStatus(503), true);
+  assert.equal(isRetryableHttpStatus(504), true);
+  assert.equal(isRetryableHttpStatus(400), false);
+  assert.equal(isRetryableHttpStatus(401), false);
+});
+
+
 
 
