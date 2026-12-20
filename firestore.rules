@@ -241,7 +241,7 @@ service cloud.firestore {
           'defaultDispatchDays', 'defaultReturnsAccepted', 'defaultReturnsDays',
           'smokeFreeHome', 'petFreeHome', 'updatedAt'
         ]);
-      allow delete: if false;
+      allow delete: if isVerifiedOwner(userId) && isValidId(settingId);
     }
 
     // Editable Listing Instructions (shared single source of truth)
@@ -254,7 +254,7 @@ service cloud.firestore {
         && isValidListingInstruction(incoming(), userId)
         && incoming().ownerId == existing().ownerId
         && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'versionNumber', 'updatedAt']);
-      allow delete: if false;
+      allow delete: if isVerifiedOwner(userId) && isValidId(instructionId);
     }
 
     // Immutable Instruction Version History
@@ -262,7 +262,8 @@ service cloud.firestore {
       allow get: if isVerifiedOwner(userId) && isValidId(versionId);
       allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
       allow create: if isVerifiedOwner(userId) && isValidId(versionId) && isValidListingInstructionVersion(incoming(), userId);
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isVerifiedOwner(userId) && isValidId(versionId);
     }
 
     // Physical Items
@@ -306,7 +307,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           )
         );
-      allow delete: if isVerifiedOwner(userId) && isValidId(itemId) && existing().status == 'draft';
+      allow delete: if isVerifiedOwner(userId) && isValidId(itemId);
 
       // Per-marketplace listings (Master Gate checks parent item exists & owned by user)
       match /listings/{listingId} {
@@ -344,7 +345,7 @@ service cloud.firestore {
               && incoming().diff(existing()).affectedKeys().hasOnly(['lastCheckedAt', 'updatedAt'])
             )
           );
-        allow delete: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(itemId) && isValidId(listingId);
       }
 
       // Immutable reviewed snapshots
@@ -356,7 +357,8 @@ service cloud.firestore {
           && isValidId(revisionId)
           && isValidListingRevision(incoming(), userId, itemId)
           && get(/databases/$(database)/documents/users/$(userId)/items/$(itemId)).data.ownerId == request.auth.uid;
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(itemId) && isValidId(revisionId);
       }
     }
   }

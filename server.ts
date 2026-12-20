@@ -29,6 +29,7 @@ import {
   cancelQueuedOperationsForItem,
   checkAndIncrementDailyGenerationLimit,
   claimOrGetPublicationOperation,
+  deleteAllServerDataForUser,
   deleteEbayConnection,
   deleteEbayConnectionByAccountIdentity,
   deletePrivatePhoto,
@@ -45,6 +46,7 @@ import {
 } from './server/ebayAccountDeletion.ts';
 import {
   clearFinishedServerItemJobs,
+  deleteAllServerJobsForUser,
   dismissServerItemJob,
   enqueueServerItemJob,
   listServerItemJobs,
@@ -232,20 +234,60 @@ app.get(['/privacy', '/privacy/'], (_req, res) => {
       h1 { font-size: 28px; margin-bottom: 12px; }
       h2 { font-size: 20px; margin-top: 28px; }
       a { color: #14532D; font-weight: 600; }
+      .nav { margin-top: 32px; display: flex; gap: 20px; flex-wrap: wrap; }
     </style>
   </head>
   <body>
     <h1>Simple Seller Privacy Policy</h1>
-    <p>Simple Seller helps you draft and publish second-hand item listings to your own eBay UK account.</p>
+    <p>Simple Seller helps you draft and publish second-hand item listings to your own eBay UK account and prepare ready-to-paste copy for UK marketplaces.</p>
+    <h2>Strict per-profile privacy</h2>
+    <p>Every item draft, uploaded photograph, eBay UK connection, background queue job, and device preference is isolated to your signed-in Google profile. Other users cannot access your photos, drafts, or connected accounts.</p>
     <h2>What we store</h2>
     <ul>
-      <li>Your Google sign-in ID and email address, used strictly to keep your drafts and settings private to your account.</li>
-      <li>Item photos you upload (with EXIF location metadata stripped before upload) and listing drafts you create.</li>
+      <li>Your Google sign-in ID and email address, used strictly to authenticate you and keep your drafts and settings private to your profile.</li>
+      <li>Item photos you upload (with EXIF GPS/location metadata stripped on your device before upload) and listing drafts you create.</li>
       <li>Encrypted eBay OAuth tokens if you choose to connect your eBay UK account, used only when you explicitly publish, check, or end a listing.</li>
     </ul>
-    <h2>Your control</h2>
-    <p>You can disconnect your eBay account at any time in Settings. Disconnecting removes your stored eBay tokens immediately. Simple Seller also honours eBay Marketplace Account Deletion notifications.</p>
-    <p><a href="/">Back to Simple Seller</a></p>
+    <h2>Your control &amp; account deletion</h2>
+    <p>You can disconnect your eBay account at any time in Settings. You can also permanently delete all Simple Seller data for your profile (drafts, saved links, photos, preferences, and eBay tokens) directly inside the app under <strong>Settings → Help and privacy → Delete my account &amp; data</strong>. Simple Seller also honours eBay Marketplace Account Deletion notifications.</p>
+    <div class="nav">
+      <a href="/">Back to Simple Seller</a>
+      <a href="/terms">Terms of Use</a>
+    </div>
+  </body>
+</html>`);
+});
+
+app.get(['/terms', '/terms/'], (_req, res) => {
+  res.type('html').send(`<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Simple Seller Terms of Use</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; font-size: 18px; line-height: 1.6; max-width: 720px; margin: 0 auto; padding: 32px 20px; color: #111827; background: #FAFAF8; }
+      h1 { font-size: 28px; margin-bottom: 12px; }
+      h2 { font-size: 20px; margin-top: 28px; }
+      a { color: #14532D; font-weight: 600; }
+      .nav { margin-top: 32px; display: flex; gap: 20px; flex-wrap: wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Simple Seller Terms of Use</h1>
+    <p>By using Simple Seller, you agree to these plain-English terms.</p>
+    <h2>1. Your listings &amp; accuracy</h2>
+    <p>Simple Seller uses your photographs and notes to draft titles, descriptions, conditions, and price guidance. You are responsible for reviewing your listings and ensuring all items you list comply with eBay UK, Vinted, Facebook Marketplace, and Gumtree rules and UK law.</p>
+    <h2>2. Connected marketplace accounts</h2>
+    <p>Connecting eBay UK via official eBay sign-in authorises Simple Seller to upload item photos and create, check, or end listings on your behalf only when you instruct it to (including when you enable Auto-post). You can disconnect at any time in Settings.</p>
+    <h2>3. Live listings &amp; account deletion</h2>
+    <p>Deleting a draft or deleting your Simple Seller profile data removes your stored records inside Simple Seller, but does not automatically take down listings that are already live on eBay or other marketplaces. Please end live listings before deleting your profile if you no longer wish to sell them.</p>
+    <h2>4. Service availability</h2>
+    <p>Simple Seller is provided as-is for personal UK second-hand selling. Marketplace availability, fees, and policies are governed by the respective marketplace platforms.</p>
+    <div class="nav">
+      <a href="/">Back to Simple Seller</a>
+      <a href="/privacy">Privacy Policy</a>
+    </div>
   </body>
 </html>`);
 });
@@ -262,6 +304,25 @@ app.post('/api/auth/ebay/disconnect', requireAuth, (req: AuthedRequest, res) => 
   }
   deleteEbayConnection(req.verifiedUser!.uid);
   res.json({ ok: true, status: getEbayConnectionStatusForUser(req.verifiedUser!.uid) });
+});
+
+// 2a. Full Per-Profile Account & Server Data Deletion (App Store / Google Play Compliance)
+app.post('/api/account/delete-data', requireAuth, (req: AuthedRequest, res) => {
+  const reqHost = req.get('x-forwarded-host') || req.get('host');
+  if (req.headers.origin && !isAllowedRequestOrigin(req.headers.origin, reqHost)) {
+    res.status(403).json({ error: 'Request origin not permitted.' });
+    return;
+  }
+  const uid = req.verifiedUser!.uid;
+  const deletedJobs = deleteAllServerJobsForUser(uid);
+  const storeSummary = deleteAllServerDataForUser(uid);
+  res.json({
+    deleted: true,
+    summary: {
+      deletedJobs,
+      ...storeSummary,
+    },
+  });
 });
 
 // 2b. eBay Marketplace Account Deletion / Closure Notification Webhook (GDPR / eBay Production Compliance)

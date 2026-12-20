@@ -2,9 +2,16 @@
 <html lang="en-GB">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Simple Seller</title>
     <meta name="description" content="Calm, accessible UK second-hand selling app for preparing and posting items to eBay and Vinted." />
+    <meta name="theme-color" content="#14532D" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="SimpleSeller" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta property="og:title" content="Simple Seller" />
     <meta property="og:description" content="Calm, accessible UK second-hand selling app for preparing and posting items to eBay and Vinted." />
     <meta property="og:type" content="website" />
@@ -18,8 +25,11 @@
     <script>
       (function () {
         try {
-          var raw = localStorage.getItem('simple_seller_prefs_v1');
-          var theme = raw ? JSON.parse(raw).theme : 'system';
+          var theme = localStorage.getItem('simple_seller_last_theme');
+          if (!theme) {
+            var raw = localStorage.getItem('simple_seller_prefs_v1');
+            theme = raw ? JSON.parse(raw).theme : 'system';
+          }
           var prefersDark =
             window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
           var isDark = theme === 'dark' || (theme !== 'light' && prefersDark);

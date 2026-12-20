@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#14532D"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#86EFAC" stroke-opacity="0.22" stroke-width="8"/>
+  <g transform="translate(96 96)">
+    <!-- Clean price tag silhouette -->
+    <path d="M24 148L148 24C157 15 169 10 182 10H278C296 10 310 24 310 42V138C310 151 305 163 296 172L172 296C153 315 123 315 104 296L24 216C5 197 5 167 24 148Z" fill="#FAFAF8"/>
+    <!-- Tag hole -->
+    <circle cx="246" cy="74" r="22" fill="#14532D"/>
+    <!-- Crisp checkmark inside tag -->
+    <path d="M104 176L138 210L208 136" fill="none" stroke="#14532D" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

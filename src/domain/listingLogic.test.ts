@@ -456,6 +456,63 @@ test('resilientFetch identifies mobile Firefox/Chrome NetworkError and retryable
   assert.equal(isRetryableHttpStatus(401), false);
 });
 
+test('userPreferences keeps preferences strictly isolated per user profile', async () => {
+  const {
+    clearUserPreferences,
+    loadUserPreferences,
+    saveUserPreferences,
+    LEGACY_USER_PREFS_STORAGE_KEY,
+  } = await import('../lib/userPreferences');
+
+  const bag = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => bag.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      bag.set(k, v);
+    },
+    removeItem: (k: string) => {
+      bag.delete(k);
+    },
+  };
+
+  mockStorage.setItem(
+    LEGACY_USER_PREFS_STORAGE_KEY,
+    JSON.stringify({
+      theme: 'dark',
+      publishSoundEnabled: false,
+      autoPublishToEbay: true,
+      preferredPhotoSource: 'camera',
+    }),
+  );
+
+  const aliceInitial = loadUserPreferences('uid_alice', mockStorage);
+  assert.equal(aliceInitial.theme, 'dark');
+  assert.equal(aliceInitial.autoPublishToEbay, true);
+  assert.equal(aliceInitial.preferredPhotoSource, 'camera');
+  assert.equal(mockStorage.getItem(LEGACY_USER_PREFS_STORAGE_KEY), null);
+
+  const bobInitial = loadUserPreferences('uid_bob', mockStorage);
+  assert.equal(bobInitial.theme, 'system');
+  assert.equal(bobInitial.autoPublishToEbay, false);
+  assert.equal(bobInitial.preferredPhotoSource, 'ask');
+
+  saveUserPreferences(
+    {
+      theme: 'light',
+      publishSoundEnabled: true,
+      autoPublishToEbay: false,
+      preferredPhotoSource: 'gallery',
+    },
+    'uid_bob',
+    mockStorage,
+  );
+
+  clearUserPreferences('uid_alice', mockStorage);
+  assert.equal(loadUserPreferences('uid_alice', mockStorage).theme, 'system');
+  assert.equal(loadUserPreferences('uid_bob', mockStorage).theme, 'light');
+  assert.equal(loadUserPreferences('uid_bob', mockStorage).preferredPhotoSource, 'gallery');
+});
+
 
 
 

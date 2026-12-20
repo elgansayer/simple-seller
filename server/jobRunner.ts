@@ -622,3 +622,16 @@ export function clearFinishedServerItemJobs(uid: string): number {
   }
   return removed;
 }
+
+export function deleteAllServerJobsForUser(uid: string): number {
+  let removed = 0;
+  for (const [key, rec] of jobsByKey.entries()) {
+    if (rec.job.uid === uid) {
+      jobsByKey.delete(key);
+      removed += 1;
+    }
+  }
+  runningKeysByUser.delete(uid);
+  return removed;
+}
+

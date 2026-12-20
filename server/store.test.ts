@@ -408,6 +408,92 @@ test('server jobRunner detects transient network/API errors and merges proposal 
   assert.equal(merged.postageCostGbp, 4.29);
 });
 
+test('deleteAllServerDataForUser removes all server data for one profile while preserving other profiles', async () => {
+  const {
+    claimOrGetPublicationOperation,
+    deleteAllServerDataForUser,
+    encryptSecret,
+    getEbayConnection,
+    getPublicationOperation,
+    readPrivatePhoto,
+    saveEbayConnection,
+    savePrivatePhoto,
+  } = await import('./store.ts');
+
+  const suffix = String(Date.now());
+  const uidA = `uid_delete_a_${suffix}`;
+  const uidB = `uid_delete_b_${suffix}`;
+
+  saveEbayConnection({
+    uid: uidA,
+    environment: 'production',
+    accountIdentity: 'seller_a',
+    connectedAt: new Date().toISOString(),
+    accessTokenExpiresAt: Date.now() + 60_000,
+    refreshTokenExpiresAt: Date.now() + 600_000,
+    needsReconnect: false,
+    accessTokenEnc: encryptSecret('tok_a'),
+    refreshTokenEnc: encryptSecret('ref_a'),
+  });
+  saveEbayConnection({
+    uid: uidB,
+    environment: 'production',
+    accountIdentity: 'seller_b',
+    connectedAt: new Date().toISOString(),
+    accessTokenExpiresAt: Date.now() + 60_000,
+    refreshTokenExpiresAt: Date.now() + 600_000,
+    needsReconnect: false,
+    accessTokenEnc: encryptSecret('tok_b'),
+    refreshTokenEnc: encryptSecret('ref_b'),
+  });
+
+  const opA = claimOrGetPublicationOperation({
+    uid: uidA,
+    itemId: `item_a_${suffix}`,
+    marketplace: 'ebay',
+    accountIdentity: 'seller_a',
+    reviewedRevisionHash: 'ha',
+  });
+  const opB = claimOrGetPublicationOperation({
+    uid: uidB,
+    itemId: `item_b_${suffix}`,
+    marketplace: 'ebay',
+    accountIdentity: 'seller_b',
+    reviewedRevisionHash: 'hb',
+  });
+
+  const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+  const photoA = savePrivatePhoto({
+    uid: uidA,
+    buffer: fakeJpeg,
+    mimeType: 'image/jpeg',
+    width: 100,
+    height: 100,
+  });
+  const photoB = savePrivatePhoto({
+    uid: uidB,
+    buffer: fakeJpeg,
+    mimeType: 'image/jpeg',
+    width: 100,
+    height: 100,
+  });
+
+  const summary = deleteAllServerDataForUser(uidA);
+  assert.equal(summary.disconnectedEbay, true);
+  assert.equal(summary.deletedOperations, 1);
+  assert.equal(summary.deletedPhotos, 1);
+
+  assert.equal(getEbayConnection(uidA), null);
+  assert.equal(getPublicationOperation(uidA, opA.operation.operationId), null);
+  assert.equal(readPrivatePhoto(uidA, photoA.id), null);
+
+  assert.equal(getEbayConnection(uidB)?.accountIdentity, 'seller_b');
+  assert.equal(getPublicationOperation(uidB, opB.operation.operationId)?.uid, uidB);
+  assert.ok(readPrivatePhoto(uidB, photoB.id));
+
+  deleteAllServerDataForUser(uidB);
+});
+
 
 
 

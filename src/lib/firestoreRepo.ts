@@ -491,3 +491,40 @@ export async function deleteDraftItemInFirestore(uid: string, itemId: string): P
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export async function deleteAllUserFirestoreData(uid: string): Promise<void> {
+  // 1. Delete all items and their subcollections (listings + revisions) owned by this profile
+  const itemsSnap = await getDocs(
+    query(collection(db, 'users', uid, 'items'), where('ownerId', '==', uid)),
+  );
+  for (const itemDoc of itemsSnap.docs) {
+    const listingsSnap = await getDocs(
+      query(
+        collection(db, 'users', uid, 'items', itemDoc.id, 'listings'),
+        where('ownerId', '==', uid),
+      ),
+    );
+    await Promise.all(listingsSnap.docs.map((d) => deleteDoc(d.ref).catch(() => {})));
+
+    const revisionsSnap = await getDocs(
+      query(
+        collection(db, 'users', uid, 'items', itemDoc.id, 'revisions'),
+        where('ownerId', '==', uid),
+      ),
+    );
+    await Promise.all(revisionsSnap.docs.map((d) => deleteDoc(d.ref).catch(() => {})));
+
+    await deleteDoc(itemDoc.ref).catch(() => {});
+  }
+
+  // 2. Delete instruction version history
+  const versionsSnap = await getDocs(
+    query(collection(db, 'users', uid, 'instructionVersions'), where('ownerId', '==', uid)),
+  );
+  await Promise.all(versionsSnap.docs.map((d) => deleteDoc(d.ref).catch(() => {})));
+
+  // 3. Delete current instructions & seller settings
+  await deleteDoc(doc(db, 'users', uid, 'instructions', 'current')).catch(() => {});
+  await deleteDoc(doc(db, 'users', uid, 'settings', 'profile')).catch(() => {});
+}
+

@@ -445,3 +445,50 @@ export function checkAndIncrementDailyGenerationLimit(
   persistStore(store);
   return { allowed: true, remaining: maxPerDay - current.count };
 }
+
+// --- Full Per-Profile Server Data Deletion (App Store / Play Store Compliance) ---
+
+export function deleteAllServerDataForUser(uid: string): {
+  disconnectedEbay: boolean;
+  deletedOperations: number;
+  deletedPhotos: number;
+} {
+  if (!/^[a-zA-Z0-9_\-]{1,128}$/.test(uid)) {
+    return { disconnectedEbay: false, deletedOperations: 0, deletedPhotos: 0 };
+  }
+
+  const store = getStore();
+  let disconnectedEbay = false;
+  if (store.ebayConnections[uid]) {
+    delete store.ebayConnections[uid];
+    disconnectedEbay = true;
+  }
+
+  let deletedOperations = 0;
+  for (const [opId, op] of Object.entries(store.operations)) {
+    if (op.uid === uid) {
+      delete store.operations[opId];
+      deletedOperations += 1;
+    }
+  }
+
+  let deletedPhotos = 0;
+  for (const [photoId, rec] of Object.entries(store.photos)) {
+    if (rec.uid === uid) {
+      delete store.photos[photoId];
+      deletedPhotos += 1;
+    }
+  }
+
+  // Strictly confined removal of this profile's private photo directory
+  const resolvedUserDir = path.resolve(PHOTOS_DIR, uid);
+  if (resolvedUserDir.startsWith(PHOTOS_DIR + path.sep) && fs.existsSync(resolvedUserDir)) {
+    fs.rmSync(resolvedUserDir, { recursive: true, force: true });
+  }
+
+  delete store.generationCounts[uid];
+  persistStore(store);
+
+  return { disconnectedEbay, deletedOperations, deletedPhotos };
+}
+

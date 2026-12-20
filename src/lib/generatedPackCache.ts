@@ -34,3 +34,26 @@ export function clearGeneratedPack(ownerId: string, itemId: string): void {
     // Ignore
   }
 }
+
+export function clearGeneratedPacksForUser(ownerId: string): number {
+  if (typeof window === 'undefined' || !ownerId) return 0;
+  const userPrefix = `${STORAGE_PREFIX}${ownerId}:`;
+  let removed = 0;
+  try {
+    const toRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key && key.startsWith(userPrefix)) {
+        toRemove.push(key);
+      }
+    }
+    for (const key of toRemove) {
+      window.localStorage.removeItem(key);
+      removed += 1;
+    }
+  } catch {
+    // Ignore
+  }
+  return removed;
+}
+

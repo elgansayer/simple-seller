@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Camera,
   Check,
   CheckCircle2,
@@ -13,8 +14,11 @@ import {
   Save,
   ShieldCheck,
   Sun,
+  Trash2,
   Unlink,
+  UserCheck,
   Volume2,
+  X,
 } from 'lucide-react';
 import {
   EbayConnectionStatus,
@@ -33,8 +37,10 @@ import {
   UserPreferences,
 } from '../lib/userPreferences';
 import { ListingInstructionsEditor } from './ListingInstructionsEditor';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsViewProps {
+  userDisplayName: string;
   userEmail: string;
   settings: SellerSettings;
   instructions: ListingInstructionState;
@@ -45,9 +51,11 @@ interface SettingsViewProps {
   onSaveSettings: (next: SellerSettings) => Promise<void>;
   onSaveGlobalInstructions: (text: string, note: string) => Promise<void>;
   onRefreshEbayStatus: () => Promise<void>;
+  onDeleteAccountData: () => Promise<void>;
 }
 
 export function SettingsView({
+  userDisplayName,
   userEmail,
   settings,
   instructions,
@@ -58,6 +66,7 @@ export function SettingsView({
   onSaveSettings,
   onSaveGlobalInstructions,
   onRefreshEbayStatus,
+  onDeleteAccountData,
 }: SettingsViewProps) {
   const [form, setForm] = useState<SellerSettings>(settings);
   const [savingDefaults, setSavingDefaults] = useState(false);
@@ -70,6 +79,10 @@ export function SettingsView({
   const [copiedField, setCopiedField] = useState<'callback' | 'privacy' | 'runame' | null>(null);
   const [ebayError, setEbayError] = useState('');
   const [ebayNotice, setEbayNotice] = useState('');
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmed, setDeleteConfirmed] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const popupRef = useRef<Window | null>(null);
   const pollTimerRef = useRef<number | null>(null);
 
@@ -234,7 +247,41 @@ export function SettingsView({
         </p>
       </div>
 
-      {/* 0. Appearance & workflow preferences (stored immediately on this device) */}
+      {/* Profile isolation & phone app installation */}
+      <section
+        aria-labelledby="profile-install-heading"
+        className="space-y-5 rounded-xl border border-[#D6D3CD] bg-white p-6"
+      >
+        <div>
+          <h2 id="profile-install-heading" className="text-2xl font-bold text-[#111827]">
+            Your profile &amp; mobile app
+          </h2>
+          <p className="mt-1 text-base text-[#374151]">
+            Everything in Simple Seller is strictly scoped to your signed-in profile.
+          </p>
+        </div>
+
+        <div className="flex items-start gap-3 rounded-xl border border-[#E5E3DD] bg-[#FAFAF8] p-5">
+          <UserCheck className="mt-0.5 h-6 w-6 shrink-0 text-[#14532D]" aria-hidden="true" />
+          <div className="min-w-0">
+            <p className="text-lg font-bold text-[#111827]">
+              {userDisplayName || userEmail || 'Signed-in seller'}
+            </p>
+            {userDisplayName && userEmail && (
+              <p className="text-base text-[#374151]">{userEmail}</p>
+            )}
+            <p className="mt-1 text-sm text-[#4B5563]">
+              Your drafts, uploaded photos, eBay UK connection, background queue, and device
+              preferences stay private to this profile — switching Google accounts starts a clean,
+              separate workspace.
+            </p>
+          </div>
+        </div>
+
+        <PWAInstallButton variant="card" />
+      </section>
+
+      {/* 0. Appearance & workflow preferences (stored per profile on this device) */}
       <section
         aria-labelledby="appearance-workflow-heading"
         className="space-y-6 rounded-xl border border-[#D6D3CD] bg-white p-6"
@@ -244,7 +291,8 @@ export function SettingsView({
             Appearance &amp; workflow
           </h2>
           <p className="mt-1 text-base text-[#374151]">
-            Saved automatically on this device so Simple Seller works the way you like every time.
+            Saved automatically for this profile on this device so Simple Seller works the way you
+            like every time.
           </p>
         </div>
 
@@ -907,31 +955,181 @@ export function SettingsView({
         onSaveGlobal={onSaveGlobalInstructions}
       />
 
-      {/* 4. Compact Help & Privacy */}
+      {/* 4. Compact Help, Legal & Account Data Deletion */}
       <section
         aria-labelledby="help-privacy-heading"
-        className="rounded-xl border border-[#D6D3CD] bg-white p-6"
+        className="space-y-6 rounded-xl border border-[#D6D3CD] bg-white p-6"
       >
         <div className="flex items-start gap-3">
           <ShieldCheck className="mt-1 h-6 w-6 shrink-0 text-[#14532D]" aria-hidden="true" />
           <div className="space-y-2">
             <h2 id="help-privacy-heading" className="text-2xl font-bold text-[#111827]">
-              Help and privacy
+              Help, privacy &amp; your data
             </h2>
             <p className="text-base text-[#374151]">
               Your photographs have location details removed before saving and remain private to
-              your account. Simple Seller never asks for your eBay or Vinted password, never posts
-              without your review, and keeps every saved link in My items so you can check or end
-              listings whenever you like.
+              your profile. Simple Seller never asks for your eBay or Vinted password, never posts
+              without your permission, and keeps every saved link in My items so you can check or
+              end listings whenever you like.
             </p>
             <p className="text-base text-[#4B5563]">
               Remember: hiding or deleting an item inside Simple Seller does not automatically
               remove a live listing on eBay or Vinted. Use “Mark sold” or “Remove eBay listing” when
               you want to take a listing down.
             </p>
+            <div className="flex flex-wrap items-center gap-5 pt-2 text-base font-semibold">
+              <a
+                href="/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-[#14532D] underline underline-offset-4 hover:text-[#0F3F22]"
+              >
+                Privacy Policy
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              </a>
+              <a
+                href="/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-[#14532D] underline underline-offset-4 hover:text-[#0F3F22]"
+              >
+                Terms of Use
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-[#E5E3DD] pt-5">
+          <div className="flex flex-col gap-4 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-lg font-bold text-[#991B1B]">Delete my account &amp; data</p>
+              <p className="mt-1 text-sm text-[#7F1D1D] sm:text-base">
+                Permanently remove all drafts, uploaded photos, selling defaults, preferences, and
+                stored eBay tokens for <strong>{userEmail}</strong>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteConfirmed(false);
+                setDeleteError('');
+                setShowDeleteModal(true);
+              }}
+              className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-lg border border-[#DC2626] bg-white px-5 py-2.5 text-base font-semibold text-[#991B1B] hover:bg-[#FEE2E2] whitespace-nowrap"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              Delete my data
+            </button>
           </div>
         </div>
       </section>
+
+      {showDeleteModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-account-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => {
+            if (!deletingAccount) setShowDeleteModal(false);
+          }}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-[#D6D3CD] bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="h-6 w-6 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                <h3 id="delete-account-modal-title" className="text-xl font-bold text-[#111827]">
+                  Delete all Simple Seller data?
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setShowDeleteModal(false)}
+                aria-label="Close delete confirmation"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#D6D3CD] bg-white text-[#111827] hover:bg-[#F3F2EE] disabled:opacity-50"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-base text-[#374151]">
+              <p>
+                This will permanently delete all Simple Seller records belonging to{' '}
+                <strong className="text-[#111827]">{userEmail}</strong>:
+              </p>
+              <ul className="list-disc space-y-1 pl-5 text-sm sm:text-base">
+                <li>All saved item drafts, listing history, and selling defaults</li>
+                <li>All uploaded private item photographs and background queue items</li>
+                <li>Your stored eBay UK connection tokens and device preferences</li>
+              </ul>
+              <p className="rounded-lg border border-[#D97706] bg-[#FFFBEB] p-3 text-sm text-[#92400E]">
+                Listings that are already live on eBay or Vinted will stay live on those sites until
+                you end them there. Other Google profiles on this device will not be affected.
+              </p>
+            </div>
+
+            <label className="mt-5 flex min-h-[44px] cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={deleteConfirmed}
+                disabled={deletingAccount}
+                onChange={(e) => setDeleteConfirmed(e.target.checked)}
+                className="mt-1 h-5 w-5 shrink-0 accent-[#991B1B]"
+              />
+              <span className="text-sm font-semibold text-[#111827] sm:text-base">
+                I understand this permanently deletes my Simple Seller data and signs me out.
+              </span>
+            </label>
+
+            {deleteError && (
+              <p
+                role="alert"
+                className="mt-4 rounded-lg border border-[#DC2626] bg-[#FEF2F2] p-3 text-sm text-[#991B1B]"
+              >
+                {deleteError}
+              </p>
+            )}
+
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setShowDeleteModal(false)}
+                className="min-h-[48px] rounded-lg border border-[#9CA3AF] bg-white px-5 py-2.5 text-base font-semibold text-[#111827] hover:bg-[#F3F2EE] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!deleteConfirmed || deletingAccount}
+                onClick={async () => {
+                  setDeleteError('');
+                  setDeletingAccount(true);
+                  try {
+                    await onDeleteAccountData();
+                  } catch (err) {
+                    setDeleteError(
+                      err instanceof Error
+                        ? err.message
+                        : 'Could not delete your data right now. Please try again.',
+                    );
+                    setDeletingAccount(false);
+                  }
+                }}
+                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-[#991B1B] px-5 py-2.5 text-base font-semibold text-white hover:bg-[#7F1D1D] disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {deletingAccount ? 'Deleting your data…' : 'Permanently delete my data'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

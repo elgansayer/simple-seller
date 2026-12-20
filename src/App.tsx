@@ -33,10 +33,15 @@ import {
   signInWithGoogleSmart,
   signOutSeller,
 } from './lib/firebase';
-import { loadGeneratedPack, saveGeneratedPack } from './lib/generatedPackCache';
+import {
+  clearGeneratedPacksForUser,
+  loadGeneratedPack,
+  saveGeneratedPack,
+} from './lib/generatedPackCache';
 import { urlToBase64Jpeg } from './lib/imageProcessor';
 import {
   archiveItemInFirestore,
+  deleteAllUserFirestoreData,
   deleteDraftItemInFirestore,
   loadItemsWithListings,
   loadListingInstructions,
@@ -52,12 +57,15 @@ import { playPublishSuccessChime } from './lib/publishSound';
 import { resilientFetch } from './lib/resilientFetch';
 import {
   applyThemeToDocument,
+  clearUserPreferences,
   loadUserPreferences,
   saveUserPreferences,
   UserPreferences,
 } from './lib/userPreferences';
 import { BackgroundQueueBar } from './components/BackgroundQueueBar';
 import { MyItemsView } from './components/MyItemsView';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { SellItemFlow } from './components/SellItemFlow';
 import { SettingsView } from './components/SettingsView';
 
@@ -152,9 +160,9 @@ export default function App() {
   const [persistedItemIds, setPersistedItemIds] = useState<Set<string>>(() => new Set());
   const [ebayStatus, setEbayStatus] = useState<EbayConnectionStatus>(DEFAULT_EBAY_STATUS);
 
-  const [userPrefs, setUserPrefs] = useState<UserPreferences>(() => loadUserPreferences());
+  const [userPrefs, setUserPrefs] = useState<UserPreferences>(() => loadUserPreferences(null));
   const [effectiveTheme, setEffectiveTheme] = useState<'light' | 'dark'>(() =>
-    applyThemeToDocument(loadUserPreferences().theme),
+    applyThemeToDocument(loadUserPreferences(null).theme),
   );
   const [backgroundJobs, setBackgroundJobs] = useState<BackgroundJob[]>([]);
   const [liveCelebration, setLiveCelebration] = useState<{ itemId: string; key: number }>({
@@ -163,6 +171,7 @@ export default function App() {
   });
 
   // Live refs so concurrent background workers never read stale closures
+  const activeProfileUidRef = useRef<string | null>(null);
   const activeDraftRef = useRef<SellerItem>(activeDraft);
   activeDraftRef.current = activeDraft;
   const userPrefsRef = useRef<UserPreferences>(userPrefs);
@@ -182,19 +191,39 @@ export default function App() {
   const syncedServerJobSigRef = useRef<Map<string, string>>(new Map());
   const celebratedLiveItemsRef = useRef<Set<string>>(new Set());
 
-  const updateUserPrefs = useCallback(
-    (patch: Partial<UserPreferences>) => {
-      setUserPrefs((prev) => {
-        const next = { ...prev, ...patch };
-        saveUserPreferences(next);
-        if (patch.theme !== undefined) {
-          setEffectiveTheme(applyThemeToDocument(next.theme));
-        }
-        return next;
-      });
-    },
-    [],
-  );
+  const resetProfileMemoryState = useCallback((nextUid: string | null) => {
+    const cleanUid = nextUid || '';
+    const blankSettings: SellerSettings = { ...DEFAULT_SELLER_SETTINGS, ownerId: cleanUid };
+    setSettings(blankSettings);
+    setInstructions({
+      ownerId: cleanUid,
+      text: DEFAULT_LISTING_INSTRUCTIONS,
+      versionNumber: 1,
+    });
+    setInstructionVersions([]);
+    setItems([]);
+    setListingsByItem({});
+    setActiveDraft(createBlankDraft(cleanUid, blankSettings, 1));
+    setPersistedItemIds(new Set());
+    setEbayStatus(DEFAULT_EBAY_STATUS);
+    setBackgroundJobs([]);
+    backgroundJobsRef.current = [];
+    syncedServerJobSigRef.current = new Map();
+    celebratedLiveItemsRef.current = new Set();
+    setLiveCelebration({ itemId: '', key: 0 });
+  }, []);
+
+  const updateUserPrefs = useCallback((patch: Partial<UserPreferences>) => {
+    const activeUid = activeProfileUidRef.current;
+    setUserPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      saveUserPreferences(next, activeUid);
+      if (patch.theme !== undefined) {
+        setEffectiveTheme(applyThemeToDocument(next.theme));
+      }
+      return next;
+    });
+  }, []);
 
   // Sync theme with OS when preference is 'system'
   useEffect(() => {
@@ -226,15 +255,23 @@ export default function App() {
     }
   }, []);
 
-  // Auth lifecycle
+  // Auth lifecycle with strict per-profile isolation on sign-in, sign-out, or profile switch
   useEffect(() => {
     void completePendingRedirectSignIn();
     const unsub = onAuthStateChanged(auth, (fbUser) => {
+      const nextUid = fbUser?.uid ?? null;
+      if (activeProfileUidRef.current !== nextUid) {
+        activeProfileUidRef.current = nextUid;
+        resetProfileMemoryState(nextUid);
+        const profilePrefs = loadUserPreferences(nextUid);
+        setUserPrefs(profilePrefs);
+        setEffectiveTheme(applyThemeToDocument(profilePrefs.theme));
+      }
       setUser(fbUser);
       setAuthReady(true);
     });
     return unsub;
-  }, []);
+  }, [resetProfileMemoryState]);
 
   // Load Firestore user data when signed in
   useEffect(() => {
@@ -251,7 +288,7 @@ export default function App() {
           loadListingInstructions(user.uid),
           loadItemsWithListings(user.uid),
         ]);
-        if (cancelled) return;
+        if (cancelled || activeProfileUidRef.current !== user.uid) return;
         setSettings(loadedSettings);
         setInstructions(loadedInstr.current);
         setInstructionVersions(loadedInstr.versions);
@@ -291,9 +328,42 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    resetProfileMemoryState(null);
+    activeProfileUidRef.current = null;
     if (user) {
       await signOutSeller();
     }
+    const signedOutPrefs = loadUserPreferences(null);
+    setUserPrefs(signedOutPrefs);
+    setEffectiveTheme(applyThemeToDocument(signedOutPrefs.theme));
+    setDestination('sell');
+  };
+
+  const handleDeleteAccountData = async () => {
+    if (!user) return;
+    const uid = user.uid;
+
+    const headers = await getAuthHeader();
+    const resp = await resilientFetch('/api/account/delete-data', {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+    });
+    if (!resp.ok) {
+      const data = (await resp.json().catch(() => ({}))) as { error?: string };
+      throw new Error(data.error || 'Could not remove server data right now. Please try again.');
+    }
+
+    await deleteAllUserFirestoreData(uid);
+    clearGeneratedPacksForUser(uid);
+    clearUserPreferences(uid);
+
+    resetProfileMemoryState(null);
+    activeProfileUidRef.current = null;
+    await signOutSeller();
+    const signedOutPrefs = loadUserPreferences(null);
+    setUserPrefs(signedOutPrefs);
+    setEffectiveTheme(applyThemeToDocument(signedOutPrefs.theme));
     setDestination('sell');
   };
 
@@ -1291,6 +1361,7 @@ export default function App() {
               Simple Seller
             </span>
             <div className="flex items-center gap-2 sm:gap-2.5">
+              <PWAInstallButton variant="compact" />
               <button
                 type="button"
                 onClick={handleQuickToggleTheme}
@@ -1373,12 +1444,32 @@ export default function App() {
             <div className="mt-6 flex items-start gap-3 text-base text-[#4B5563]">
               <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#14532D]" aria-hidden="true" />
               <p>
-                Google sign-in signs you into Simple Seller only. Connecting eBay is a separate
-                optional step in Settings.
+                Google sign-in signs you into your own private Simple Seller profile only.
+                Connecting eBay is a separate optional step in Settings.
               </p>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center gap-5 border-t border-[#E5E3DD] pt-4 text-sm font-medium text-[#4B5563]">
+              <a
+                href="/privacy"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-4 hover:text-[#111827]"
+              >
+                Privacy Policy
+              </a>
+              <a
+                href="/terms"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-4 hover:text-[#111827]"
+              >
+                Terms of Use
+              </a>
             </div>
           </section>
         </main>
+        <OfflineIndicator />
       </div>
     );
   }
@@ -1406,6 +1497,7 @@ export default function App() {
 
           {/* Zone 3 (ordered right on desktop, top-right on mobile so header stays compact) */}
           <div className="flex shrink-0 items-center gap-2 md:order-3">
+            <PWAInstallButton variant="compact" />
             <button
               type="button"
               onClick={handleQuickToggleTheme}
@@ -1521,6 +1613,7 @@ export default function App() {
           />
         ) : (
           <SettingsView
+            userDisplayName={user.displayName || ''}
             userEmail={user.email || ''}
             settings={settings}
             instructions={instructions}
@@ -1531,9 +1624,11 @@ export default function App() {
             onSaveSettings={handleSaveSettings}
             onSaveGlobalInstructions={handleSaveGlobalInstructions}
             onRefreshEbayStatus={refreshCapabilities}
+            onDeleteAccountData={handleDeleteAccountData}
           />
         )}
       </main>
+      <OfflineIndicator />
     </div>
   );
 }
