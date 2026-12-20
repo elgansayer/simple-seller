@@ -1,0 +1,363 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(val, maxLen) {
+      return val is list
+        && val.size() <= maxLen
+        && (val.size() == 0 || (val[0] is string && val[0].size() <= 400));
+    }
+
+    function isValidMarketplaceList(val) {
+      return val is list
+        && val.size() <= 6
+        && val.hasOnly(['ebay', 'vinted', 'depop', 'facebook', 'gumtree']);
+    }
+
+    function isValidPhotoList(val) {
+      return val is list
+        && val.size() <= 12
+        && (val.size() == 0 || (val[0] is map && val[0].keys().hasOnly(['id', 'url', 'caption', 'mimeType', 'width', 'height'])));
+    }
+
+    // Validation Blueprints
+    function isValidSellerSettings(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'locationTown', 'postcodeArea',
+          'defaultPostageType', 'defaultPostageCostGbp', 'defaultPostageService',
+          'defaultDispatchDays', 'defaultReturnsAccepted', 'defaultReturnsDays',
+          'smokeFreeHome', 'petFreeHome', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'locationTown', 'postcodeArea',
+          'defaultPostageType', 'defaultPostageCostGbp', 'defaultPostageService',
+          'defaultDispatchDays', 'defaultReturnsAccepted', 'defaultReturnsDays',
+          'smokeFreeHome', 'petFreeHome', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidString(data.displayName, 0, 120)
+        && isValidString(data.locationTown, 0, 100)
+        && isValidString(data.postcodeArea, 0, 16)
+        && data.defaultPostageType in ['postage', 'collection', 'both']
+        && data.defaultPostageCostGbp is number && data.defaultPostageCostGbp >= 0 && data.defaultPostageCostGbp <= 500
+        && isValidString(data.defaultPostageService, 0, 120)
+        && data.defaultDispatchDays is int && data.defaultDispatchDays >= 1 && data.defaultDispatchDays <= 30
+        && data.defaultReturnsAccepted is bool
+        && data.defaultReturnsDays is int && data.defaultReturnsDays >= 0 && data.defaultReturnsDays <= 60
+        && data.smokeFreeHome in ['yes', 'no', 'unset']
+        && data.petFreeHome in ['yes', 'no', 'unset']
+        && data.updatedAt == request.time;
+    }
+
+    function isValidListingInstruction(data, userId) {
+      return data.keys().hasAll(['ownerId', 'text', 'versionNumber', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'text', 'versionNumber', 'updatedAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidString(data.text, 10, 4000)
+        && data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 10000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidListingInstructionVersion(data, userId) {
+      return data.keys().hasAll(['ownerId', 'text', 'versionNumber', 'note', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'text', 'versionNumber', 'note', 'createdAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidString(data.text, 10, 4000)
+        && data.versionNumber is int && data.versionNumber >= 1 && data.versionNumber <= 10000
+        && isValidString(data.note, 0, 200)
+        && data.createdAt == request.time;
+    }
+
+    function isValidItem(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'status', 'title', 'description', 'condition', 'knownDefects',
+          'priceGbp', 'priceConfirmed', 'conditionConfirmed', 'category', 'ebayCategoryId',
+          'quantity', 'sellerNotes', 'itemOnlyInstructions', 'instructionVersionUsed',
+          'postageType', 'postageCostGbp', 'postageService', 'locationTown', 'postcodeArea',
+          'returnsAccepted', 'smokeFreeHome', 'petFreeHome', 'photos',
+          'observedFacts', 'uncertainSuggestions', 'missingQuestions', 'selectedMarketplaces',
+          'reviewedRevisionId', 'materialRevisionHash', 'reviewedHash', 'soldAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'status', 'title', 'description', 'condition', 'knownDefects',
+          'priceGbp', 'priceConfirmed', 'conditionConfirmed', 'category', 'ebayCategoryId',
+          'quantity', 'sellerNotes', 'itemOnlyInstructions', 'instructionVersionUsed',
+          'postageType', 'postageCostGbp', 'postageService', 'locationTown', 'postcodeArea',
+          'returnsAccepted', 'smokeFreeHome', 'petFreeHome', 'photos',
+          'observedFacts', 'uncertainSuggestions', 'missingQuestions', 'selectedMarketplaces',
+          'reviewedRevisionId', 'materialRevisionHash', 'reviewedHash', 'soldAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.status in ['draft', 'listed', 'sold', 'needs_attention', 'archived']
+        && isValidString(data.title, 0, 120)
+        && isValidString(data.description, 0, 4000)
+        && data.condition in ['unset', 'new_with_tags', 'new_without_tags', 'very_good', 'good', 'satisfactory', 'for_parts']
+        && isValidString(data.knownDefects, 0, 1000)
+        && data.priceGbp is number && data.priceGbp >= 0 && data.priceGbp <= 100000
+        && data.priceConfirmed is bool
+        && data.conditionConfirmed is bool
+        && isValidString(data.category, 0, 160)
+        && isValidString(data.ebayCategoryId, 0, 32)
+        && data.quantity is int && data.quantity == 1
+        && isValidString(data.sellerNotes, 0, 2000)
+        && isValidString(data.itemOnlyInstructions, 0, 2000)
+        && data.instructionVersionUsed is int && data.instructionVersionUsed >= 0 && data.instructionVersionUsed <= 10000
+        && data.postageType in ['postage', 'collection', 'both']
+        && data.postageCostGbp is number && data.postageCostGbp >= 0 && data.postageCostGbp <= 500
+        && isValidString(data.postageService, 0, 120)
+        && isValidString(data.locationTown, 0, 100)
+        && isValidString(data.postcodeArea, 0, 16)
+        && data.returnsAccepted is bool
+        && data.smokeFreeHome in ['yes', 'no', 'unset']
+        && data.petFreeHome in ['yes', 'no', 'unset']
+        && isValidPhotoList(data.photos)
+        && isValidStringList(data.observedFacts, 20)
+        && isValidStringList(data.uncertainSuggestions, 20)
+        && isValidStringList(data.missingQuestions, 15)
+        && isValidMarketplaceList(data.selectedMarketplaces)
+        && isValidString(data.reviewedRevisionId, 0, 128)
+        && isValidString(data.materialRevisionHash, 0, 128)
+        && isValidString(data.reviewedHash, 0, 128)
+        && isValidString(data.soldAt, 0, 64)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidMarketplaceListing(data, userId, itemId) {
+      return data.keys().hasAll([
+          'ownerId', 'itemId', 'marketplace', 'mode', 'status',
+          'externalListingId', 'listingUrl', 'verificationSource', 'accountIdentity',
+          'priceGbp', 'operationId', 'lastError', 'lastCheckedAt',
+          'publishedAt', 'endedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'itemId', 'marketplace', 'mode', 'status',
+          'externalListingId', 'listingUrl', 'verificationSource', 'accountIdentity',
+          'priceGbp', 'operationId', 'lastError', 'lastCheckedAt',
+          'publishedAt', 'endedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.itemId == itemId
+        && isValidId(data.itemId)
+        && data.marketplace in ['ebay', 'vinted', 'depop', 'facebook', 'gumtree']
+        && data.mode in ['direct', 'assisted']
+        && data.status in ['not_started', 'queued', 'publishing', 'reconciling', 'live', 'assisted_ready', 'manual_removal_needed', 'ended', 'failed', 'needs_reconnect']
+        && isValidString(data.externalListingId, 0, 128)
+        && isValidString(data.listingUrl, 0, 500)
+        && data.verificationSource in ['none', 'provider_verified', 'user_confirmed']
+        && isValidString(data.accountIdentity, 0, 160)
+        && data.priceGbp is number && data.priceGbp >= 0 && data.priceGbp <= 100000
+        && isValidString(data.operationId, 0, 128)
+        && isValidString(data.lastError, 0, 500)
+        && isValidString(data.lastCheckedAt, 0, 64)
+        && isValidString(data.publishedAt, 0, 64)
+        && isValidString(data.endedAt, 0, 64)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidListingRevision(data, userId, itemId) {
+      return data.keys().hasAll([
+          'ownerId', 'itemId', 'title', 'description', 'condition',
+          'priceGbp', 'knownDefects', 'selectedMarketplaces',
+          'instructionVersionUsed', 'revisionHash', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'itemId', 'title', 'description', 'condition',
+          'priceGbp', 'knownDefects', 'selectedMarketplaces',
+          'instructionVersionUsed', 'revisionHash', 'createdAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.itemId == itemId
+        && isValidId(data.itemId)
+        && isValidString(data.title, 0, 120)
+        && isValidString(data.description, 0, 4000)
+        && isValidString(data.condition, 0, 40)
+        && data.priceGbp is number && data.priceGbp >= 0 && data.priceGbp <= 100000
+        && isValidString(data.knownDefects, 0, 1000)
+        && isValidMarketplaceList(data.selectedMarketplaces)
+        && data.instructionVersionUsed is int && data.instructionVersionUsed >= 0 && data.instructionVersionUsed <= 10000
+        && isValidString(data.revisionHash, 0, 128)
+        && data.createdAt == request.time;
+    }
+
+    // Seller Settings (per-user private PII & defaults)
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(settingId);
+      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) && isValidId(settingId) && isValidSellerSettings(incoming(), userId);
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(settingId)
+        && isValidSellerSettings(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'locationTown', 'postcodeArea',
+          'defaultPostageType', 'defaultPostageCostGbp', 'defaultPostageService',
+          'defaultDispatchDays', 'defaultReturnsAccepted', 'defaultReturnsDays',
+          'smokeFreeHome', 'petFreeHome', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Editable Listing Instructions (shared single source of truth)
+    match /users/{userId}/instructions/{instructionId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(instructionId);
+      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) && isValidId(instructionId) && isValidListingInstruction(incoming(), userId);
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(instructionId)
+        && isValidListingInstruction(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'versionNumber', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Immutable Instruction Version History
+    match /users/{userId}/instructionVersions/{versionId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(versionId);
+      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) && isValidId(versionId) && isValidListingInstructionVersion(incoming(), userId);
+      allow update, delete: if false;
+    }
+
+    // Physical Items
+    match /users/{userId}/items/{itemId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(itemId);
+      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(itemId)
+        && isValidItem(incoming(), userId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(itemId)
+        && isValidItem(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          // Action 1: Edit active/draft item details (blocked if already sold or archived)
+          (
+            existing().status in ['draft', 'listed', 'needs_attention']
+            && incoming().status in ['draft', 'listed', 'needs_attention']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'title', 'description', 'condition', 'knownDefects',
+              'priceGbp', 'priceConfirmed', 'conditionConfirmed', 'category', 'ebayCategoryId',
+              'sellerNotes', 'itemOnlyInstructions', 'instructionVersionUsed',
+              'postageType', 'postageCostGbp', 'postageService', 'locationTown', 'postcodeArea',
+              'returnsAccepted', 'smokeFreeHome', 'petFreeHome', 'photos',
+              'observedFacts', 'uncertainSuggestions', 'missingQuestions', 'selectedMarketplaces',
+              'reviewedRevisionId', 'materialRevisionHash', 'reviewedHash', 'updatedAt'
+            ])
+          )
+          // Action 2: Mark item sold (terminal sale transition)
+          || (
+            existing().status in ['draft', 'listed', 'needs_attention']
+            && incoming().status == 'sold'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'soldAt', 'updatedAt'])
+          )
+          // Action 3: Archive item (allowed from any non-archived state without falsely changing soldAt)
+          || (
+            existing().status != 'archived'
+            && incoming().status == 'archived'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerifiedOwner(userId) && isValidId(itemId) && existing().status == 'draft';
+
+      // Per-marketplace listings (Master Gate checks parent item exists & owned by user)
+      match /listings/{listingId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(itemId) && isValidId(listingId);
+        allow list: if isVerifiedOwner(userId) && isValidId(itemId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(itemId)
+          && isValidId(listingId)
+          && isValidMarketplaceListing(incoming(), userId, itemId)
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/users/$(userId)/items/$(itemId)).data.ownerId == request.auth.uid;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(itemId)
+          && isValidId(listingId)
+          && isValidMarketplaceListing(incoming(), userId, itemId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().itemId == existing().itemId
+          && incoming().marketplace == existing().marketplace
+          && incoming().createdAt == existing().createdAt
+          && get(/databases/$(database)/documents/users/$(userId)/items/$(itemId)).data.ownerId == request.auth.uid
+          && (
+            // Action 1: Update live/assisted/reconciling listing status and saved URL (not if permanently ended)
+            (
+              existing().status != 'ended'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'mode', 'status', 'externalListingId', 'listingUrl', 'verificationSource',
+                'accountIdentity', 'priceGbp', 'operationId', 'lastError',
+                'lastCheckedAt', 'publishedAt', 'endedAt', 'updatedAt'
+              ])
+            )
+            // Action 2: Record check timestamp on ended listing
+            || (
+              existing().status == 'ended'
+              && incoming().status == 'ended'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['lastCheckedAt', 'updatedAt'])
+            )
+          );
+        allow delete: if false;
+      }
+
+      // Immutable reviewed snapshots
+      match /revisions/{revisionId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(itemId) && isValidId(revisionId);
+        allow list: if isVerifiedOwner(userId) && isValidId(itemId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(itemId)
+          && isValidId(revisionId)
+          && isValidListingRevision(incoming(), userId, itemId)
+          && get(/databases/$(database)/documents/users/$(userId)/items/$(itemId)).data.ownerId == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

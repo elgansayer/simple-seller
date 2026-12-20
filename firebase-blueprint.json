@@ -1,0 +1,240 @@
+{
+  "entities": {
+    "SellerSettings": {
+      "title": "SellerSettings",
+      "description": "Confirmed UK selling defaults for a signed-in seller.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "locationTown": { "type": "string", "maxLength": 100 },
+        "postcodeArea": { "type": "string", "maxLength": 16 },
+        "defaultPostageType": { "type": "string", "enum": ["postage", "collection", "both"] },
+        "defaultPostageCostGbp": { "type": "number" },
+        "defaultPostageService": { "type": "string", "maxLength": 120 },
+        "defaultDispatchDays": { "type": "integer" },
+        "defaultReturnsAccepted": { "type": "boolean" },
+        "defaultReturnsDays": { "type": "integer" },
+        "smokeFreeHome": { "type": "string", "enum": ["yes", "no", "unset"] },
+        "petFreeHome": { "type": "string", "enum": ["yes", "no", "unset"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "locationTown",
+        "postcodeArea",
+        "defaultPostageType",
+        "defaultPostageCostGbp",
+        "defaultPostageService",
+        "defaultDispatchDays",
+        "defaultReturnsAccepted",
+        "defaultReturnsDays",
+        "smokeFreeHome",
+        "petFreeHome",
+        "updatedAt"
+      ]
+    },
+    "ListingInstruction": {
+      "title": "ListingInstruction",
+      "description": "Editable plain-text instructions controlling listing tone and wording.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 10, "maxLength": 4000 },
+        "versionNumber": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "text", "versionNumber", "updatedAt"]
+    },
+    "ListingInstructionVersion": {
+      "title": "ListingInstructionVersion",
+      "description": "Immutable historical version of a seller's listing instructions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 10, "maxLength": 4000 },
+        "versionNumber": { "type": "integer" },
+        "note": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "text", "versionNumber", "note", "createdAt"]
+    },
+    "Item": {
+      "title": "Item",
+      "description": "One physical second-hand item being sold across one or more marketplaces.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["draft", "listed", "sold", "needs_attention", "archived"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "condition": { "type": "string", "enum": ["unset", "new_with_tags", "new_without_tags", "very_good", "good", "satisfactory", "for_parts"] },
+        "knownDefects": { "type": "string", "maxLength": 1000 },
+        "priceGbp": { "type": "number" },
+        "priceConfirmed": { "type": "boolean" },
+        "conditionConfirmed": { "type": "boolean" },
+        "category": { "type": "string", "maxLength": 160 },
+        "ebayCategoryId": { "type": "string", "maxLength": 32 },
+        "quantity": { "type": "integer" },
+        "sellerNotes": { "type": "string", "maxLength": 2000 },
+        "itemOnlyInstructions": { "type": "string", "maxLength": 2000 },
+        "instructionVersionUsed": { "type": "integer" },
+        "postageType": { "type": "string", "enum": ["postage", "collection", "both"] },
+        "postageCostGbp": { "type": "number" },
+        "postageService": { "type": "string", "maxLength": 120 },
+        "locationTown": { "type": "string", "maxLength": 100 },
+        "postcodeArea": { "type": "string", "maxLength": 16 },
+        "returnsAccepted": { "type": "boolean" },
+        "smokeFreeHome": { "type": "string", "enum": ["yes", "no", "unset"] },
+        "petFreeHome": { "type": "string", "enum": ["yes", "no", "unset"] },
+        "photos": { "type": "array" },
+        "observedFacts": { "type": "array" },
+        "uncertainSuggestions": { "type": "array" },
+        "missingQuestions": { "type": "array" },
+        "selectedMarketplaces": { "type": "array" },
+        "reviewedRevisionId": { "type": "string", "maxLength": 128 },
+        "materialRevisionHash": { "type": "string", "maxLength": 128 },
+        "reviewedHash": { "type": "string", "maxLength": 128 },
+        "soldAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "status",
+        "title",
+        "description",
+        "condition",
+        "knownDefects",
+        "priceGbp",
+        "priceConfirmed",
+        "conditionConfirmed",
+        "category",
+        "ebayCategoryId",
+        "quantity",
+        "sellerNotes",
+        "itemOnlyInstructions",
+        "instructionVersionUsed",
+        "postageType",
+        "postageCostGbp",
+        "postageService",
+        "locationTown",
+        "postcodeArea",
+        "returnsAccepted",
+        "smokeFreeHome",
+        "petFreeHome",
+        "photos",
+        "observedFacts",
+        "uncertainSuggestions",
+        "missingQuestions",
+        "selectedMarketplaces",
+        "reviewedRevisionId",
+        "materialRevisionHash",
+        "reviewedHash",
+        "soldAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MarketplaceListing": {
+      "title": "MarketplaceListing",
+      "description": "Per-marketplace publication record and saved link for a single Item.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "marketplace": { "type": "string", "enum": ["ebay", "vinted", "depop", "facebook", "gumtree"] },
+        "mode": { "type": "string", "enum": ["direct", "assisted"] },
+        "status": { "type": "string", "enum": ["not_started", "queued", "publishing", "reconciling", "live", "assisted_ready", "manual_removal_needed", "ended", "failed", "needs_reconnect"] },
+        "externalListingId": { "type": "string", "maxLength": 128 },
+        "listingUrl": { "type": "string", "maxLength": 500 },
+        "verificationSource": { "type": "string", "enum": ["none", "provider_verified", "user_confirmed"] },
+        "accountIdentity": { "type": "string", "maxLength": 160 },
+        "priceGbp": { "type": "number" },
+        "operationId": { "type": "string", "maxLength": 128 },
+        "lastError": { "type": "string", "maxLength": 500 },
+        "lastCheckedAt": { "type": "string", "maxLength": 64 },
+        "publishedAt": { "type": "string", "maxLength": 64 },
+        "endedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "itemId",
+        "marketplace",
+        "mode",
+        "status",
+        "externalListingId",
+        "listingUrl",
+        "verificationSource",
+        "accountIdentity",
+        "priceGbp",
+        "operationId",
+        "lastError",
+        "lastCheckedAt",
+        "publishedAt",
+        "endedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ListingRevision": {
+      "title": "ListingRevision",
+      "description": "Immutable snapshot of the exact item details reviewed by the seller before posting.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "condition": { "type": "string", "maxLength": 40 },
+        "priceGbp": { "type": "number" },
+        "knownDefects": { "type": "string", "maxLength": 1000 },
+        "selectedMarketplaces": { "type": "array" },
+        "instructionVersionUsed": { "type": "integer" },
+        "revisionHash": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "itemId",
+        "title",
+        "description",
+        "condition",
+        "priceGbp",
+        "knownDefects",
+        "selectedMarketplaces",
+        "instructionVersionUsed",
+        "revisionHash",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SellerSettings" },
+      "description": "Per-user selling defaults (profile document)."
+    },
+    "/users/{userId}/instructions/{instructionId}": {
+      "schema": { "$ref": "#/entities/ListingInstruction" },
+      "description": "Per-user current plain-text listing instructions."
+    },
+    "/users/{userId}/instructionVersions/{versionId}": {
+      "schema": { "$ref": "#/entities/ListingInstructionVersion" },
+      "description": "Per-user immutable instruction history versions."
+    },
+    "/users/{userId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/Item" },
+      "description": "Per-user physical items being drafted, listed, or sold."
+    },
+    "/users/{userId}/items/{itemId}/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/MarketplaceListing" },
+      "description": "Per-marketplace listing status and saved URL for an item."
+    },
+    "/users/{userId}/items/{itemId}/revisions/{revisionId}": {
+      "schema": { "$ref": "#/entities/ListingRevision" },
+      "description": "Immutable reviewed snapshots of an item before publication."
+    }
+  }
+}

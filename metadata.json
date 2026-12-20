@@ -1,0 +1,6 @@
+{
+  "name": "Simple Seller",
+  "description": "Calm, accessible UK second-hand selling app for preparing and posting items to eBay and Vinted.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
